@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+*.user
+
+# Published single-file exe (build artifact, rebuilt by setup.bat)
+JamaDownloader.exe
+
+# Generated episode outputs
+*.mp3
+*.html
+*.debug.txt
+
+# Legacy Python Playwright profile / cache
+.pw_profile/
+__pycache__/
+
+# Whisper models are stored in %LocalAppData%, never in repo
+*.bin
