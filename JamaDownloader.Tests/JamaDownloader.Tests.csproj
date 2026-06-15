@@ -14,5 +14,6 @@
   <!-- Pure domain files linked in as they are created (later tasks). -->
   <ItemGroup>
     <Compile Include="..\JamaDownloader\Episode.cs" Link="src\Episode.cs" />
+    <Compile Include="..\JamaDownloader\Word.cs" Link="src\Word.cs" />
   </ItemGroup>
 </Project>
