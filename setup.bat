@@ -2,7 +2,7 @@
 REM JAMA Medical News downloader -- one-time install
 REM   1) Verify .NET 8 SDK (offer winget install)
 REM   2) Build single-file JamaDownloader.exe
-REM   3) Pre-download Whisper base.en model (~142 MB) so the first run is fast
+REM   3) Pre-download Whisper small.en model (~466 MB) so the first run is fast
 REM   4) Create Desktop shortcut
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
@@ -46,9 +46,9 @@ copy /Y "_publish\JamaDownloader.exe" "JamaDownloader.exe" >nul
 rmdir /S /Q _publish 2>nul
 
 echo.
-echo === Pre-downloading Whisper model (one-time, ~142 MB) ===
+echo === Pre-downloading Whisper model (one-time, ~466 MB) ===
 set "MODEL_DIR=%LocalAppData%\JamaDownloader\models"
-set "MODEL_PATH=%MODEL_DIR%\ggml-base.en.bin"
+set "MODEL_PATH=%MODEL_DIR%\ggml-small.en.bin"
 if not exist "%MODEL_DIR%" mkdir "%MODEL_DIR%"
 if exist "%MODEL_PATH%" (
     for %%F in ("%MODEL_PATH%") do set "MODEL_SIZE=%%~zF"
@@ -60,7 +60,7 @@ if exist "%MODEL_PATH%" (
 echo Downloading from huggingface.co/ggerganov/whisper.cpp ...
 powershell -ExecutionPolicy Bypass -NoProfile -Command ^
   "$ProgressPreference = 'Continue';" ^
-  "try { Invoke-WebRequest -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin' -OutFile '%MODEL_PATH%' -UseBasicParsing } catch { Write-Host $_; exit 1 }"
+  "try { Invoke-WebRequest -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin' -OutFile '%MODEL_PATH%' -UseBasicParsing } catch { Write-Host $_; exit 1 }"
 if errorlevel 1 (
     echo [warn] Model download failed -- the app will retry on first run.
 )

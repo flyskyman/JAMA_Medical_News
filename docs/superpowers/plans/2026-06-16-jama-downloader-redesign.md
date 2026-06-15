@@ -321,7 +321,7 @@ public class SpeakerLabelerTests
     [Fact]
     public void FallsBackToGenericNamesWhenUnextractable()
     {
-        var w = Words("Welcome to the show today. ||Thanks, glad to be here. ||So tell us more.");
+        var w = Words("Welcome to the show. We are joined by a guest today. ||Thanks, glad to be here. ||So tell us more.");
         var t = SpeakerLabeler.Label(w);
         Assert.Equal(SpeakerLabeler.Mode.Dialogue, t.Mode);
         Assert.Equal("Speaker 1", t.Speakers[0].Name);

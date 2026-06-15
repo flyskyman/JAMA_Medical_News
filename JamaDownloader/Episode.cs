@@ -4,7 +4,7 @@ namespace JamaDownloader;
 
 public sealed record Episode(
     string Title,
-    string EdHubUrl,
+    string ArticleUrl,
     string Mp3Url,
     DateTimeOffset? PubDate,
     string Duration,

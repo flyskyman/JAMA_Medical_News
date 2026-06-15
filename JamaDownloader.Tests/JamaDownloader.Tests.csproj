@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>JamaDownloader.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+  <!-- Pure domain files linked in as they are created (later tasks). -->
+  <ItemGroup>
+    <Compile Include="..\JamaDownloader\Episode.cs" Link="src\Episode.cs" />
+    <Compile Include="..\JamaDownloader\Word.cs" Link="src\Word.cs" />
+    <Compile Include="..\JamaDownloader\SpeakerLabeler.cs" Link="src\SpeakerLabeler.cs" />
+    <Compile Include="..\JamaDownloader\OutputBuilder.cs" Link="src\OutputBuilder.cs" />
+  </ItemGroup>
+</Project>

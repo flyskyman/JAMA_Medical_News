@@ -29,6 +29,8 @@ public sealed class MainForm : Form
     private readonly StatusStrip _status = new();
     private readonly ToolStripStatusLabel _statusLabel = new();
     private readonly CheckBox _openWhenDoneCheck = new();
+    private readonly ComboBox _modelBox = new();
+    private readonly TextBox _filterBox = new();
 
     private List<Episode> _episodes = new();
     private CancellationTokenSource? _cts;
@@ -47,6 +49,16 @@ public sealed class MainForm : Form
         BuildLayout();
 
         Shown += async (_, _) => await LoadEpisodesAsync();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _http.Dispose();
+            _cts?.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     private void BuildLayout()
@@ -126,6 +138,10 @@ public sealed class MainForm : Form
         _downloadBtn.Margin = new Padding(0, 4, 16, 4);
         _downloadBtn.Enabled = false;
         _downloadBtn.Font = new System.Drawing.Font("Segoe UI", 11F, System.Drawing.FontStyle.Bold);
+        _downloadBtn.FlatStyle = FlatStyle.Flat;
+        _downloadBtn.FlatAppearance.BorderSize = 0;
+        _downloadBtn.BackColor = System.Drawing.Color.FromArgb(154, 27, 47);
+        _downloadBtn.ForeColor = System.Drawing.Color.White;
         _downloadBtn.Click += async (_, _) => await DownloadSelectedAsync();
 
         _openWhenDoneCheck.Text = "Open HTML when done";
@@ -137,6 +153,15 @@ public sealed class MainForm : Form
         actions.Controls.Add(_refreshBtn);
         actions.Controls.Add(_downloadBtn);
         actions.Controls.Add(_openWhenDoneCheck);
+
+        var modelLbl = new Label { Text = "Model:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(18, 10, 4, 0) };
+        _modelBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        _modelBox.Items.AddRange(WhisperTranscriber.ModelChoices);
+        _modelBox.SelectedItem = WhisperTranscriber.DefaultModel;
+        _modelBox.AutoSize = true;
+        _modelBox.Margin = new Padding(0, 6, 0, 0);
+        actions.Controls.Add(modelLbl);
+        actions.Controls.Add(_modelBox);
 
         _list.Dock = DockStyle.Fill;
         _list.View = View.Details;
@@ -181,6 +206,12 @@ public sealed class MainForm : Form
         _status.Items.Add(_statusLabel);
 
         Controls.Add(listPanel);
+        var filterPanel = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(14, 2, 14, 2) };
+        _filterBox.Dock = DockStyle.Fill;
+        _filterBox.PlaceholderText = "Filter episodes by title…";
+        _filterBox.TextChanged += (_, _) => ApplyFilter();
+        filterPanel.Controls.Add(_filterBox);
+        Controls.Add(filterPanel);
         Controls.Add(actions);
         Controls.Add(top);
         Controls.Add(bottom);
@@ -228,18 +259,7 @@ public sealed class MainForm : Form
         try
         {
             _episodes = (await RssService.FetchEpisodesAsync(_http).ConfigureAwait(true)).ToList();
-            foreach (var ep in _episodes)
-            {
-                var dateStr = ep.PubDate?.ToString("yyyy-MM-dd") ?? "";
-                var item = new ListViewItem(new[]
-                {
-                    ep.Title,
-                    dateStr,
-                    ep.Duration,
-                    ep.Mp3Url.Split('?')[0].Split('/').Last()
-                });
-                _list.Items.Add(item);
-            }
+            ApplyFilter();
             SetStatus($"Loaded {_episodes.Count} episodes.");
             Log($"Loaded {_episodes.Count} episodes.");
             if (_list.Items.Count > 0) _list.Items[0].Selected = true;
@@ -258,6 +278,28 @@ public sealed class MainForm : Form
         }
     }
 
+    private void ApplyFilter()
+    {
+        var q = _filterBox.Text.Trim();
+        _list.BeginUpdate();
+        _list.Items.Clear();
+        for (int i = 0; i < _episodes.Count; i++)
+        {
+            var ep = _episodes[i];
+            if (q.Length > 0 && ep.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            var item = new ListViewItem(new[]
+            {
+                ep.Title,
+                ep.PubDate?.ToString("yyyy-MM-dd") ?? "",
+                ep.Duration,
+                ep.Mp3Url.Split('?')[0].Split('/').Last()
+            }) { Tag = i };
+            _list.Items.Add(item);
+        }
+        _list.EndUpdate();
+        _downloadBtn.Enabled = _list.SelectedItems.Count > 0;
+    }
+
     private async Task DownloadSelectedAsync()
     {
         if (_episodes.Count == 0 || _list.SelectedItems.Count == 0) return;
@@ -272,12 +314,14 @@ public sealed class MainForm : Form
             }
         }
 
-        var selectedIndices = _list.SelectedIndices.Cast<int>().ToList();
-        var picks = selectedIndices.Select(i => _episodes[i]).ToList();
+        var picks = _list.SelectedItems.Cast<ListViewItem>()
+            .Select(it => _episodes[(int)it.Tag!]).ToList();
         var outDir = _folderBox.Text;
 
         _refreshBtn.Enabled = false;
         _downloadBtn.Enabled = false;
+        _modelBox.Enabled = false;
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
 
         try
@@ -307,106 +351,33 @@ public sealed class MainForm : Form
                 }
                 SetProgress(0);
 
-                // 2. Make sure the Whisper model is on disk (one-time ~142 MB download)
-                SetStatus("Checking Whisper model ...");
+                string modelName = (_modelBox.SelectedItem as string) ?? WhisperTranscriber.DefaultModel;
+
+                // 2. Ensure model present (downloads on demand)
+                SetStatus($"Checking Whisper model ({modelName}) ...");
                 var modelProgress = new Progress<double>(f => SetProgress(f));
-                await WhisperTranscriber.EnsureModelAsync(_http, Log, modelProgress, _cts.Token);
+                await WhisperTranscriber.EnsureModelAsync(_http, modelName, Log, modelProgress, _cts.Token);
                 SetProgress(0);
 
-                // 3. Whisper -> per-segment timestamps (we ONLY want the times;
-                //    we'll use the EdHub text below for the actual transcript)
-                SetStatus("Transcribing with Whisper for timing ...");
-                Log("Transcribing with Whisper (for timing) ...");
-                WhisperTranscriber.Result wr;
-                try
-                {
-                    wr = await WhisperTranscriber.TranscribeAsync(mp3Path, Log, _cts.Token);
-                }
-                catch (Exception ex)
-                {
-                    Log($"WARN: Whisper failed: {ex.Message}");
-                    wr = new WhisperTranscriber.Result(
-                        $"(Whisper transcription failed: {ex.Message})",
-                        Array.Empty<WhisperTranscriber.Cue>());
-                }
-                Log($"Whisper produced {wr.Cues.Count} timed segments.");
+                // 3. Whisper -> text + word-level timestamps
+                SetStatus("Transcribing with Whisper ...");
+                Log("Transcribing with Whisper ...");
+                var wr = await WhisperTranscriber.TranscribeAsync(mp3Path, modelName, Log, _cts.Token);
 
-                // 4. EdHub -> authoritative text (better model, speaker labels)
-                SetStatus("Fetching EdHub authoritative transcript (WebView2) ...");
-                Log("Fetching EdHub transcript via WebView2 ...");
-                string edhubText;
-                try
-                {
-                    edhubText = await TranscriptScraper.FetchTranscriptAsync(
-                        ep.EdHubUrl, Log, _cts.Token);
-                }
-                catch (Exception ex)
-                {
-                    Log($"WARN: EdHub fetch failed ({ex.Message}); falling back to Whisper text.");
-                    edhubText = wr.Text;
-                }
-                Log($"EdHub transcript: {edhubText.Length} chars.");
+                // 4. Speaker turns / names (heuristic)
+                SetStatus("Labeling speakers ...");
+                var transcript = SpeakerLabeler.Label(wr.Words);
+                Log($"Mode: {transcript.Mode}, {transcript.Turns.Count} turns, {transcript.Speakers.Count} speaker(s).");
 
-                // 5. Align EdHub sentences to Whisper timestamps
-                SetStatus("Aligning EdHub text to Whisper timestamps ...");
-                var edhubSentences = Aligner.ParseEdHubText(edhubText);
-                List<Aligner.AlignedSentence> aligned;
-                if (wr.Cues.Count > 0 && edhubSentences.Count > 0)
-                {
-                    aligned = Aligner.Align(edhubSentences, wr.Cues);
-                    Log($"Aligned {aligned.Count} sentences to Whisper timestamps.");
-                }
-                else
-                {
-                    // No alignment possible -- fall back to evenly spacing the sentences
-                    aligned = new List<Aligner.AlignedSentence>();
-                    double total = wr.Cues.Count > 0 ? wr.Cues[^1].End : edhubSentences.Count * 4.0;
-                    for (int i = 0; i < edhubSentences.Count; i++)
-                    {
-                        double s = total * i / Math.Max(1, edhubSentences.Count);
-                        double e = total * (i + 1) / Math.Max(1, edhubSentences.Count);
-                        aligned.Add(new Aligner.AlignedSentence(
-                            edhubSentences[i].Speaker, edhubSentences[i].Text, s, e));
-                    }
-                    Log($"No alignment possible -- {aligned.Count} sentences spaced evenly.");
-                }
+                // 5. Embed transcript into MP3 (ID3v2 USLT)
+                SetStatus("Embedding transcript into MP3 ...");
+                Mp3Tagger.EmbedMetadata(mp3Path, ep, wr.PlainText, Log);
 
-                // 6. embed authoritative text into MP3 (ID3v2 USLT frame)
-                SetStatus("Embedding transcript into MP3 (ID3 tags) ...");
-                Mp3Tagger.EmbedMetadata(mp3Path, ep, edhubText, Log);
-
-                // 7. build HTML with EdHub text + Whisper-aligned timestamps
+                // 6. Build HTML
                 SetStatus("Building HTML ...");
-                var html = OutputBuilder.BuildHtml(ep, Path.GetFileName(mp3Path), aligned);
+                var html = OutputBuilder.BuildHtml(ep, Path.GetFileName(mp3Path), transcript);
                 await File.WriteAllTextAsync(htmlPath, html, _cts.Token);
                 Log($"Saved HTML -> {Path.GetFileName(htmlPath)}");
-
-                // Write a debug dump so we can diagnose alignment issues
-                // without having to read the rendered HTML.
-                try
-                {
-                    var dump = new System.Text.StringBuilder();
-                    dump.AppendLine($"== Debug dump for: {ep.Title} ==");
-                    dump.AppendLine($"Whisper segments: {wr.Cues.Count}");
-                    dump.AppendLine($"EdHub chars:      {edhubText.Length}");
-                    dump.AppendLine($"Aligned sents:    {aligned.Count}");
-                    dump.AppendLine();
-                    dump.AppendLine("-- First 10 Whisper segments (showing fineness of timestamps) --");
-                    for (int i = 0; i < Math.Min(10, wr.Cues.Count); i++)
-                        dump.AppendLine($"  [{i}] {wr.Cues[i].Start:0.00}-{wr.Cues[i].End:0.00} \"{wr.Cues[i].Text}\"");
-                    dump.AppendLine();
-                    dump.AppendLine("-- Last 5 Whisper segments --");
-                    for (int i = Math.Max(0, wr.Cues.Count - 5); i < wr.Cues.Count; i++)
-                        dump.AppendLine($"  [{i}] {wr.Cues[i].Start:0.00}-{wr.Cues[i].End:0.00} \"{wr.Cues[i].Text}\"");
-                    dump.AppendLine();
-                    dump.AppendLine("-- All aligned sentences (speaker | start-end | text) --");
-                    foreach (var s in aligned)
-                        dump.AppendLine($"  {s.Speaker,-12} {s.Start,7:0.00}-{s.End,7:0.00}  {s.Text}");
-                    var dumpPath = Path.Combine(outDir, $"{slug}.debug.txt");
-                    await File.WriteAllTextAsync(dumpPath, dump.ToString(), _cts.Token);
-                    Log($"Wrote debug dump -> {Path.GetFileName(dumpPath)}");
-                }
-                catch (Exception ex) { Log($"(debug dump failed: {ex.Message})"); }
 
                 if (_openWhenDoneCheck.Checked)
                 {
@@ -441,6 +412,7 @@ public sealed class MainForm : Form
         {
             try { _refreshBtn.Enabled = true; } catch { }
             try { _downloadBtn.Enabled = _list?.SelectedItems?.Count > 0; } catch { }
+            try { _modelBox.Enabled = true; } catch { }
             try { SetProgress(0); } catch { }
         }
     }
