@@ -58,17 +58,33 @@ public static class RssService
             .ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
         var total = resp.Content.Headers.ContentLength ?? -1L;
-        await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await using var dst = new FileStream(outPath, FileMode.Create, FileAccess.Write,
-            FileShare.None, 81920, useAsync: true);
-        var buffer = new byte[81920];
-        long copied = 0;
-        int n;
-        while ((n = await src.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false)) > 0)
+
+        // Download to a temp file and move into place only on success, so a
+        // cancelled/failed download never leaves a truncated .mp3 that the
+        // "already exists" check would later mistake for a complete file.
+        var tmp = outPath + ".part";
+        try
         {
-            await dst.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
-            copied += n;
-            if (total > 0) progress?.Report((double)copied / total);
+            await using (var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write,
+                FileShare.None, 81920, useAsync: true))
+            {
+                var buffer = new byte[81920];
+                long copied = 0;
+                int n;
+                while ((n = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    await dst.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+                    copied += n;
+                    if (total > 0) progress?.Report((double)copied / total);
+                }
+            }
+            File.Move(tmp, outPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
         }
     }
 }
