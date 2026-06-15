@@ -35,7 +35,7 @@ public static class SpeakerLabeler
 
         var rawTurns = SplitByTurnBreak(words);
         var fullText = string.Join(" ", words.Select(w => w.Text));
-        bool dialogue = rawTurns.Count >= 2;
+        bool dialogue = rawTurns.Count >= 2 && DialogueCue.IsMatch(fullText);
 
         if (!dialogue)
         {

@@ -45,7 +45,10 @@ public class SpeakerLabelerTests
     [Fact]
     public void FallsBackToGenericNamesWhenUnextractable()
     {
-        var w = Words("Welcome to the show today. ||Thanks, glad to be here. ||So tell us more.");
+        // Realistic dialogue: a "joined by" cue marks it as dialogue, but the
+        // names are unextractable (no "I'm <Name>", and "joined by a guest" has
+        // no capitalized name), so both speakers fall back to generic labels.
+        var w = Words("Welcome to the show. We are joined by a guest today. ||Thanks, glad to be here. ||So tell us more.");
         var t = SpeakerLabeler.Label(w);
         Assert.Equal(SpeakerLabeler.Mode.Dialogue, t.Mode);
         Assert.Equal("Speaker 1", t.Speakers[0].Name);
