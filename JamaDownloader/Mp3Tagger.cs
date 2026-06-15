@@ -24,7 +24,7 @@ public static class Mp3Tagger
             file.Tag.Genres = new[] { "Podcast" };
             if (ep.PubDate.HasValue)
                 file.Tag.Year = (uint)ep.PubDate.Value.Year;
-            file.Tag.Comment = $"Source: {ep.EdHubUrl}";
+            file.Tag.Comment = $"Source: {ep.ArticleUrl}";
 
             // The headline: transcript embedded as lyrics (ID3v2 USLT frame).
             if (!string.IsNullOrWhiteSpace(transcript))

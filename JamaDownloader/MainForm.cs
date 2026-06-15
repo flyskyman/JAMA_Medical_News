@@ -51,6 +51,16 @@ public sealed class MainForm : Form
         Shown += async (_, _) => await LoadEpisodesAsync();
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _http.Dispose();
+            _cts?.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
     private void BuildLayout()
     {
         var top = new TableLayoutPanel
@@ -311,6 +321,7 @@ public sealed class MainForm : Form
         _refreshBtn.Enabled = false;
         _downloadBtn.Enabled = false;
         _modelBox.Enabled = false;
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
 
         try

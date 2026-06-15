@@ -51,7 +51,7 @@ public static class OutputBuilder
         }
         cues.Append(']');
 
-        string pub = ep.PubDate?.ToString("MMMM d, yyyy") ?? "";
+        string pub = ep.PubDate?.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture) ?? "";
         string meta = string.Join(" · ", new[] { "JAMA Medical News", pub, ep.Duration, $"{wi} words" }
             .Where(x => !string.IsNullOrWhiteSpace(x)).Select(Esc));
 
