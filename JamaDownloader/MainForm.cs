@@ -30,6 +30,7 @@ public sealed class MainForm : Form
     private readonly ToolStripStatusLabel _statusLabel = new();
     private readonly CheckBox _openWhenDoneCheck = new();
     private readonly ComboBox _modelBox = new();
+    private readonly TextBox _filterBox = new();
 
     private List<Episode> _episodes = new();
     private CancellationTokenSource? _cts;
@@ -127,6 +128,10 @@ public sealed class MainForm : Form
         _downloadBtn.Margin = new Padding(0, 4, 16, 4);
         _downloadBtn.Enabled = false;
         _downloadBtn.Font = new System.Drawing.Font("Segoe UI", 11F, System.Drawing.FontStyle.Bold);
+        _downloadBtn.FlatStyle = FlatStyle.Flat;
+        _downloadBtn.FlatAppearance.BorderSize = 0;
+        _downloadBtn.BackColor = System.Drawing.Color.FromArgb(154, 27, 47);
+        _downloadBtn.ForeColor = System.Drawing.Color.White;
         _downloadBtn.Click += async (_, _) => await DownloadSelectedAsync();
 
         _openWhenDoneCheck.Text = "Open HTML when done";
@@ -191,6 +196,12 @@ public sealed class MainForm : Form
         _status.Items.Add(_statusLabel);
 
         Controls.Add(listPanel);
+        var filterPanel = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(14, 2, 14, 2) };
+        _filterBox.Dock = DockStyle.Fill;
+        _filterBox.PlaceholderText = "Filter episodes by title…";
+        _filterBox.TextChanged += (_, _) => ApplyFilter();
+        filterPanel.Controls.Add(_filterBox);
+        Controls.Add(filterPanel);
         Controls.Add(actions);
         Controls.Add(top);
         Controls.Add(bottom);
@@ -238,18 +249,7 @@ public sealed class MainForm : Form
         try
         {
             _episodes = (await RssService.FetchEpisodesAsync(_http).ConfigureAwait(true)).ToList();
-            foreach (var ep in _episodes)
-            {
-                var dateStr = ep.PubDate?.ToString("yyyy-MM-dd") ?? "";
-                var item = new ListViewItem(new[]
-                {
-                    ep.Title,
-                    dateStr,
-                    ep.Duration,
-                    ep.Mp3Url.Split('?')[0].Split('/').Last()
-                });
-                _list.Items.Add(item);
-            }
+            ApplyFilter();
             SetStatus($"Loaded {_episodes.Count} episodes.");
             Log($"Loaded {_episodes.Count} episodes.");
             if (_list.Items.Count > 0) _list.Items[0].Selected = true;
@@ -268,6 +268,28 @@ public sealed class MainForm : Form
         }
     }
 
+    private void ApplyFilter()
+    {
+        var q = _filterBox.Text.Trim();
+        _list.BeginUpdate();
+        _list.Items.Clear();
+        for (int i = 0; i < _episodes.Count; i++)
+        {
+            var ep = _episodes[i];
+            if (q.Length > 0 && ep.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            var item = new ListViewItem(new[]
+            {
+                ep.Title,
+                ep.PubDate?.ToString("yyyy-MM-dd") ?? "",
+                ep.Duration,
+                ep.Mp3Url.Split('?')[0].Split('/').Last()
+            }) { Tag = i };
+            _list.Items.Add(item);
+        }
+        _list.EndUpdate();
+        _downloadBtn.Enabled = _list.SelectedItems.Count > 0;
+    }
+
     private async Task DownloadSelectedAsync()
     {
         if (_episodes.Count == 0 || _list.SelectedItems.Count == 0) return;
@@ -282,8 +304,8 @@ public sealed class MainForm : Form
             }
         }
 
-        var selectedIndices = _list.SelectedIndices.Cast<int>().ToList();
-        var picks = selectedIndices.Select(i => _episodes[i]).ToList();
+        var picks = _list.SelectedItems.Cast<ListViewItem>()
+            .Select(it => _episodes[(int)it.Tag!]).ToList();
         var outDir = _folderBox.Text;
 
         _refreshBtn.Enabled = false;
