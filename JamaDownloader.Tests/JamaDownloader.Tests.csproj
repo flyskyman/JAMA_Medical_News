@@ -15,5 +15,6 @@
   <ItemGroup>
     <Compile Include="..\JamaDownloader\Episode.cs" Link="src\Episode.cs" />
     <Compile Include="..\JamaDownloader\Word.cs" Link="src\Word.cs" />
+    <Compile Include="..\JamaDownloader\SpeakerLabeler.cs" Link="src\SpeakerLabeler.cs" />
   </ItemGroup>
 </Project>
